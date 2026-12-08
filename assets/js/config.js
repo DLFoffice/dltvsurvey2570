@@ -8,7 +8,7 @@
  * ===================================================================== */
 
 window.APP_CONFIG = {
-  API_URL: '', // เช่น 'https://script.google.com/macros/s/AKfycb.../exec'
+  API_URL: 'https://script.google.com/macros/s/AKfycbxHjLx7KbP5xHHkdzINe1eFY2Qs-xMfz2dM9-IZ4j0Ndc2KlG-Q2IRtBDqlpagKV2gwJg/exec', // เช่น 'https://script.google.com/macros/s/AKfycb.../exec'
   TITLE: 'แบบสำรวจโรงเรียนที่ใช้ DLTV',
   SUBTITLE: 'มูลนิธิการศึกษาทางไกลผ่านดาวเทียม ในพระบรมราชูปถัมภ์',
   YEAR: '2569',
