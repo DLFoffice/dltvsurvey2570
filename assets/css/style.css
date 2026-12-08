@@ -361,3 +361,111 @@ p { margin: 0 0 1em; }
   .autosave { display: none; }
   .done { padding: 32px 20px; }
 }
+
+/* ==========================================================
+   v1.1 — Motion, ผู้รับรอง, เอกสารยืนยัน (PDF)
+   ========================================================== */
+:root { --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1); }
+
+/* เปลี่ยนหน้า / เปลี่ยนขั้น */
+.view-in { animation: viewIn .5s var(--ease-out) both; }
+@keyframes viewIn { from { opacity: 0; transform: translateY(14px) scale(.99); } }
+#stepForm.anim-fwd .step-head { animation: slideInR .45s var(--ease-out) both; }
+#stepForm.anim-back .step-head { animation: slideInL .45s var(--ease-out) both; }
+#stepForm.anim-fwd .q, #stepForm.anim-fwd .type-banner, #stepForm.anim-fwd .review > * { animation: slideInR .5s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms + 60ms); }
+#stepForm.anim-back .q, #stepForm.anim-back .type-banner, #stepForm.anim-back .review > * { animation: slideInL .5s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms + 60ms); }
+@keyframes slideInR { from { opacity: 0; transform: translateX(28px); } }
+@keyframes slideInL { from { opacity: 0; transform: translateX(-28px); } }
+
+/* ไฮไลต์ข้อถัดไปที่ต้องตอบ */
+.q.is-focus, .likert__row.is-focus { animation: focusRing 1.4s ease-out; border-radius: 16px; }
+@keyframes focusRing {
+  0% { box-shadow: 0 0 0 0 rgba(255, 180, 0, 0); background: transparent; }
+  20% { box-shadow: 0 0 0 8px rgba(255, 180, 0, .28); background: rgba(255, 245, 220, .6); }
+  100% { box-shadow: 0 0 0 14px rgba(255, 180, 0, 0); background: transparent; }
+}
+
+/* เลือกคำตอบแล้วเด้ง */
+.card-opt input:checked + label .tick, .card-opt input:checked + label .badge { animation: popIn .4s var(--ease-spring); }
+.choice input:checked + label .mark { animation: popIn .32s var(--ease-spring); }
+.likert__opt input:checked + label { animation: likertPop .35s var(--ease-spring); }
+@keyframes popIn { 0% { transform: scale(.6); } 100% { transform: scale(1); } }
+@keyframes likertPop { 0% { transform: scale(.8); } 100% { transform: scale(1.06); } }
+.card-opt label, .choice label { position: relative; overflow: hidden; }
+.card-opt input:checked + label::after, .choice input:checked + label::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle at center, rgba(45, 61, 150, .18) 0%, transparent 60%);
+  animation: ripple .6s ease-out forwards;
+}
+@keyframes ripple { from { transform: scale(.2); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+.other-input:not(.hidden) { animation: slideDown .3s var(--ease-out); }
+@keyframes slideDown { from { opacity: 0; transform: translateY(-6px); } }
+
+/* ปุ่มถัดไปกระพริบก่อนเปลี่ยนขั้นอัตโนมัติ */
+.btn.is-pulse { animation: btnPulse .45s ease-out; }
+@keyframes btnPulse { 0% { box-shadow: 0 0 0 0 rgba(31, 43, 110, .5); } 100% { box-shadow: 0 0 0 14px rgba(31, 43, 110, 0); } }
+
+/* group card อัปเดต */
+.group-card li.set i { animation: popIn .35s var(--ease-spring); }
+.progress__bar { transition: width .6s var(--ease-out); }
+
+/* หัวข้อย่อยในฟอร์ม */
+.q--heading { margin-top: 10px; }
+.q--heading .section-sep { margin: 0; font-size: 1rem; }
+.q--heading .q__help { margin-top: 4px; }
+
+.btn--sm { --h: 38px; padding: 0 14px; font-size: .9rem; border-radius: 10px; }
+.doc-preview { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 14px 16px; border-radius: 14px; border: 1px dashed var(--line-2); font-size: .92rem; color: var(--muted); }
+.doc-preview > span { display: inline-flex; gap: 8px; align-items: center; }
+.doc-card { display: flex; gap: 14px; align-items: center; text-align: left; padding: 16px 18px; border-radius: 18px; background: var(--amber-soft); border: 1px solid rgba(255, 180, 0, .35); margin: 0 0 18px; }
+.doc-card__icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: #fff; color: var(--amber-ink); flex: none; }
+.doc-card__icon .ic { width: 24px; height: 24px; }
+.doc-card__text { flex: 1; display: grid; gap: 2px; font-size: .9rem; color: #6b4a00; }
+.doc-card__text b { font-family: var(--font-head); font-size: 1rem; color: var(--text); }
+.last-doc { margin: 10px 0 0; }
+.linkbtn { border: 0; background: none; padding: 4px 0; color: var(--navy-2); font: 500 .9rem var(--font); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 640px) {
+  .doc-card { flex-direction: column; text-align: center; }
+  .doc-card .btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+  html { scroll-behavior: auto; }
+}
+
+/* ==========================================================
+   เอกสารยืนยัน — พิมพ์ / บันทึกเป็น PDF (A4)
+   ========================================================== */
+#printDoc { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm 14mm 16mm; }
+  html, body { background: #fff !important; }
+  body > *:not(#printDoc) { display: none !important; }
+  #printDoc { display: block !important; }
+}
+.pdoc { font-family: 'Sarabun', 'TH Sarabun New', 'IBM Plex Sans Thai', sans-serif; font-size: 11.5pt; line-height: 1.45; color: #000; }
+.pdoc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pdoc__draft { text-align: center; border: 1.5px dashed #b8202f; color: #b8202f; padding: 4px; margin-bottom: 8px; font-weight: 700; }
+.pdoc__head { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 12px; text-align: center; padding-bottom: 8px; border-bottom: 2px solid #1f2b6e; margin-bottom: 10px; }
+.pdoc__head img { width: 64px; height: auto; }
+.pdoc__head h1 { font-family: inherit; font-size: 16pt; margin: 0; color: #1f2b6e; line-height: 1.3; }
+.pdoc__head p { margin: 0; font-size: 11pt; }
+.pdoc table { width: 100%; border-collapse: collapse; }
+.pdoc th, .pdoc td { border: 1px solid #9aa0b4; padding: 3px 7px; vertical-align: top; text-align: left; }
+.pdoc__meta { margin-bottom: 8px; }
+.pdoc__meta th { width: 16%; background: #eef0fa; font-weight: 600; }
+.pdoc__code { font-size: 13pt; color: #1f2b6e; margin-right: 6px; }
+.pdoc__sec { break-inside: auto; margin-top: 8px; }
+.pdoc__sec h2 { font-family: inherit; font-size: 12.5pt; margin: 0 0 3px; color: #1f2b6e; break-after: avoid; }
+.pdoc__ans th { width: 42%; font-weight: 400; color: #333; background: #fafafa; }
+.pdoc__ans tr { break-inside: avoid; }
+.pdoc__empty { color: #999; }
+.pdoc__sign { break-inside: avoid; margin-top: 14px; }
+.pdoc__cert { text-indent: 2.5em; margin: 0 0 18px; }
+.pdoc__signs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; text-align: center; }
+.pdoc__signs p { margin: 0 0 6px; }
+.pdoc__signs > div { border: 1px solid #c9cddb; border-radius: 6px; padding: 10px 8px 8px; }
+.pdoc__role { font-weight: 700; color: #1f2b6e; margin-bottom: 26px !important; }
+.pdoc__line { white-space: nowrap; }
+.pdoc__foot { margin-top: 16px; font-size: 9pt; color: #666; text-align: center; border-top: 1px solid #ccc; padding-top: 4px; }

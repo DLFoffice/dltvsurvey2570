@@ -6,7 +6,7 @@
   const CFG = window.APP_CONFIG;
   const G = window.GROUPING;
   const ic = window.ICONS;
-  const KEY_STORE = 'dltv-dashboard-key';
+  const SESSION_KEY = 'dltv-admin-session';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString('th-TH');
@@ -24,44 +24,93 @@
   let records = [];
   let filter = 'all';
 
-  /* ---------- data ---------- */
-  async function load() {
-    $('#updated').textContent = 'กำลังโหลดข้อมูล...';
-    $('#btnRefresh').disabled = true;
+  /* ---------- auth & data ---------- */
+  // รหัสผ่านถูกตรวจที่ Apps Script (ไม่เก็บรหัสผ่านไว้ในโค้ดหน้าเว็บ)
+  // เก็บรหัสไว้ใน sessionStorage เฉพาะแท็บนี้ ปิดแท็บแล้วต้องเข้าสู่ระบบใหม่
+  const getKey = () => { try { return sessionStorage.getItem(SESSION_KEY) || ''; } catch { return ''; } };
+  const setKey = (k) => { try { k ? sessionStorage.setItem(SESSION_KEY, k) : sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ } };
+
+  async function fetchStats(key) {
+    if (!CFG.API_URL) {
+      await new Promise((r) => setTimeout(r, 500));
+      return { ok: true, demo: true, records: demoRecords(), generatedAt: new Date().toISOString() };
+    }
+    const r = await fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify({ action: 'stats', key }) });
+    return r.json();
+  }
+
+  async function login(key, silent = false) {
+    const btn = $('#btnLogin');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> กำลังตรวจสอบ...';
+    $('#loginErr').textContent = '';
     try {
-      if (!CFG.API_URL) {
-        records = demoRecords();
-        $('#demoBanner').innerHTML = `${ic('info')}<span><b>ข้อมูลตัวอย่าง:</b> ยังไม่ได้ตั้งค่า API_URL ใน <code>assets/js/config.js</code> จึงแสดงข้อมูลจำลองเพื่อดูหน้าตาแดชบอร์ด</span>`;
-        $('#demoBanner').classList.remove('hidden');
-        showDash();
-        $('#updated').textContent = `ข้อมูลจำลอง · ${new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}`;
-        return;
+      const j = await fetchStats(key);
+      if (!j.ok) {
+        if (j.error === 'unauthorized') {
+          setKey('');
+          if (!silent) {
+            $('#loginErr').textContent = 'รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่';
+            const f = $('#loginForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
+            $('#pwInput').select();
+          }
+          showLogin();
+          return;
+        }
+        throw new Error(j.error || 'โหลดข้อมูลไม่สำเร็จ');
       }
-      const key = localStorage.getItem(KEY_STORE) || '';
-      const r = await fetch(`${CFG.API_URL}?action=stats&key=${encodeURIComponent(key)}`);
-      const j = await r.json();
-      if (!j.ok && j.error === 'unauthorized') { showKeyForm(!!key); return; }
-      if (!j.ok) throw new Error(j.error || 'โหลดข้อมูลไม่สำเร็จ');
-      records = j.records || [];
-      showDash();
-      $('#updated').textContent = `อัปเดตล่าสุด ${new Date(j.generatedAt || Date.now()).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })} น.`;
+      setKey(key);
+      apply(j);
     } catch (e) {
       console.error(e);
+      showLogin();
+      $('#loginErr').textContent = `เชื่อมต่อระบบไม่สำเร็จ: ${e.message}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'เข้าสู่ระบบ';
+    }
+  }
+
+  async function refresh() {
+    $('#btnRefresh').disabled = true;
+    $('#updated').textContent = 'กำลังโหลดข้อมูล...';
+    try {
+      const j = await fetchStats(getKey());
+      if (!j.ok && j.error === 'unauthorized') { logout(); return; }
+      if (!j.ok) throw new Error(j.error);
+      apply(j);
+    } catch (e) {
       $('#updated').innerHTML = `<span style="color:var(--red)">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)}</span>`;
     } finally {
       $('#btnRefresh').disabled = false;
     }
   }
 
-  function showKeyForm(wrong) {
-    $('#dash').classList.add('hidden');
-    $('#keyForm').classList.remove('hidden');
-    $('#updated').textContent = wrong ? 'รหัสไม่ถูกต้อง กรุณาลองใหม่' : 'ต้องใช้รหัสเพื่อเข้าดูข้อมูล';
+  function apply(j) {
+    records = j.records || [];
+    $('#demoBanner').classList.toggle('hidden', !j.demo);
+    if (j.demo) $('#demoBanner').innerHTML = `${ic('info')}<span><b>ข้อมูลตัวอย่าง:</b> ยังไม่ได้ตั้งค่า API_URL ใน <code>assets/js/config.js</code> จึงแสดงข้อมูลจำลอง (และยังไม่ได้ตรวจรหัสผ่านจริง)</span>`;
+    showDash();
+    $('#updated').textContent = `${j.demo ? 'ข้อมูลจำลอง' : 'อัปเดตล่าสุด'} ${new Date(j.generatedAt || Date.now()).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })} น.`;
+  }
+
+  function showLogin() {
+    ['#dash', '#dashHead', '#demoBanner', '#adminPill', '#btnLogout'].forEach((id) => $(id).classList.add('hidden'));
+    $('#loginForm').classList.remove('hidden');
+    setTimeout(() => $('#pwInput').focus(), 50);
   }
   function showDash() {
-    $('#keyForm').classList.add('hidden');
-    $('#dash').classList.remove('hidden');
+    $('#loginForm').classList.add('hidden');
+    ['#dash', '#dashHead', '#adminPill', '#btnLogout'].forEach((id) => $(id).classList.remove('hidden'));
+    $('#dash').classList.remove('view-in'); void $('#dash').offsetWidth; $('#dash').classList.add('view-in');
     render();
+  }
+  function logout() {
+    setKey('');
+    records = [];
+    $('#pwInput').value = '';
+    $('#loginErr').textContent = '';
+    showLogin();
   }
 
   /* ---------- helpers ---------- */
@@ -220,7 +269,6 @@
     $('#footYear').textContent = new Date().getFullYear() + 543;
     $('#navSurvey').innerHTML = `${ic('review')} <span>ทำแบบสำรวจ</span>`;
     $('#btnRefresh').innerHTML = `${ic('refresh')} รีเฟรช`;
-    $('.keybox__icon').innerHTML = ic('lock');
     const tabs = [['all', 'ทั้งหมด'], ...Object.keys(G.usageTypes).map((k) => [k, `ประเภท ${k}`])];
     $('#typeTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" data-f="${k}" class="${k === filter ? 'active' : ''}">${l}</button>`).join('');
     $('#typeTabs').addEventListener('click', (e) => {
@@ -230,13 +278,26 @@
       document.querySelectorAll('#typeTabs button').forEach((x) => x.classList.toggle('active', x === b));
       render();
     });
-    $('#btnRefresh').addEventListener('click', load);
-    $('#keyForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      localStorage.setItem(KEY_STORE, $('#keyInput').value.trim());
-      load();
+    $('#btnRefresh').addEventListener('click', refresh);
+    $('#btnLogout').innerHTML = `${ic('lock')} ออกจากระบบ`;
+    $('#btnLogout').addEventListener('click', logout);
+    $('#adminPill').innerHTML = `${ic('shield')} <span>ผู้ดูแลระบบ</span>`;
+    $('#backSurvey').innerHTML = `${ic('left')} กลับไปหน้าแบบสำรวจ`;
+    $('#btnEye').innerHTML = ic('eye');
+    $('#btnEye').addEventListener('click', () => {
+      const i = $('#pwInput');
+      i.type = i.type === 'password' ? 'text' : 'password';
+      $('#btnEye').innerHTML = ic(i.type === 'password' ? 'eye' : 'eyeOff');
+      $('#btnEye').setAttribute('aria-label', i.type === 'password' ? 'แสดงรหัสผ่าน' : 'ซ่อนรหัสผ่าน');
     });
-    load();
+    if (!CFG.API_URL) $('#loginNote').textContent = 'โหมดทดลอง: ยังไม่ได้เชื่อมต่อ backend รหัสผ่านจะถูกตรวจจริงเมื่อตั้งค่า API_URL';
+    $('#loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pw = $('#pwInput').value;
+      if (!pw) { $('#loginErr').textContent = 'กรุณากรอกรหัสผ่าน'; return; }
+      login(pw);
+    });
+    if (getKey()) login(getKey(), true); else showLogin();
   }
   init();
 })();

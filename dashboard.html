@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>ภาพรวมผลสำรวจ | แบบสำรวจโรงเรียนที่ใช้ DLTV</title>
   <meta name="theme-color" content="#1f2b6e" />
+  <meta name="robots" content="noindex, nofollow" />
   <link rel="icon" type="image/png" href="assets/img/logo-dltv.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -25,13 +26,36 @@
         </span>
       </a>
       <nav class="topbar__nav">
+        <span class="admin-pill hidden" id="adminPill"></span>
         <a href="./" class="navlink" id="navSurvey"></a>
       </nav>
     </div>
   </header>
 
   <main>
-    <div class="dash-head">
+    <!-- ===== เข้าสู่ระบบผู้ดูแล ===== -->
+    <form id="loginForm" class="login view-in" autocomplete="on">
+      <div class="login__logos">
+        <img src="assets/img/logo-foundation.png" alt="" />
+        <img src="assets/img/logo-dltv.png" alt="" />
+      </div>
+      <h1>เข้าสู่ระบบผู้ดูแล</h1>
+      <p class="muted">แดชบอร์ดผลสำรวจโรงเรียนที่ใช้ DLTV สำหรับผู้ดูแลระบบเท่านั้น</p>
+      <input type="text" name="username" value="admin" autocomplete="username" hidden />
+      <label class="login__field">
+        <span>รหัสผ่าน</span>
+        <span class="login__pw">
+          <input class="input" type="password" id="pwInput" autocomplete="current-password" placeholder="กรอกรหัสผ่าน" required />
+          <button type="button" class="login__eye" id="btnEye" aria-label="แสดงรหัสผ่าน"></button>
+        </span>
+      </label>
+      <p class="login__err" id="loginErr" role="alert"></p>
+      <button class="btn btn--primary btn--lg" type="submit" id="btnLogin">เข้าสู่ระบบ</button>
+      <p class="login__note muted small" id="loginNote"></p>
+      <a href="./" class="linkbtn" id="backSurvey"></a>
+    </form>
+
+    <div class="dash-head hidden" id="dashHead">
       <div>
         <h1>ภาพรวมผลการสำรวจ</h1>
         <p class="muted" id="updated">กำลังโหลดข้อมูล...</p>
@@ -39,18 +63,11 @@
       <div class="dash-tools">
         <div class="seg-tabs" id="typeTabs" role="tablist"></div>
         <button class="btn btn--ghost" id="btnRefresh"></button>
+        <button class="btn btn--ghost" id="btnLogout"></button>
       </div>
     </div>
 
     <div id="demoBanner" class="notice notice--warn hidden" style="margin-bottom:20px"></div>
-
-    <form id="keyForm" class="keybox hidden">
-      <div class="keybox__icon"></div>
-      <h2>กรุณาใส่รหัสเข้าดูข้อมูล</h2>
-      <p class="muted">แดชบอร์ดนี้ถูกป้องกันด้วยรหัส (DASHBOARD_KEY ที่ตั้งไว้ใน Apps Script)</p>
-      <input class="input" type="password" id="keyInput" placeholder="รหัสเข้าดู" autocomplete="current-password" />
-      <button class="btn btn--primary" type="submit">เข้าดูข้อมูล</button>
-    </form>
 
     <div id="dash" class="hidden">
       <section class="kpis" id="kpis"></section>

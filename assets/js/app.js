@@ -15,6 +15,9 @@
     { id: 'review', title: 'ตรวจสอบและส่ง', subtitle: 'ตรวจสอบความถูกต้องของข้อมูลก่อนส่ง', icon: 'review', review: true, questions: [] }
   ];
   const ALL_Q = STEPS.flatMap((s) => s.questions);
+  const isInput = (q) => q.type !== 'heading';
+  const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const LAST_DOC_KEY = 'dltv-survey-last-doc';
   const Q_BY_ID = Object.fromEntries(ALL_Q.map((q) => [q.id, q]));
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -85,7 +88,11 @@
   }
 
   /* ---------------- rendering: questions ---------------- */
-  function renderQuestion(q) {
+  function renderQuestion(q, i = 0) {
+    if (q.type === 'heading') {
+      return `<div class="q q--heading ${visible(q) ? '' : 'hidden'}" data-q="${q.id}" style="--i:${i}">
+        <div class="section-sep">${esc(q.label)}</div>${q.help ? `<span class="q__help">${esc(q.help)}</span>` : ''}</div>`;
+    }
     const v = state.answers[q.id];
     const cls = ['q', q.half && 'q--half', q.third && 'q--third', !visible(q) && 'hidden'].filter(Boolean).join(' ');
     const req = q.required ? '<span class="req" aria-hidden="true">*</span>' : '';
@@ -160,7 +167,7 @@
       }
     }
 
-    return `<div class="${cls}" data-q="${q.id}">${label}${body}
+    return `<div class="${cls}" data-q="${q.id}" style="--i:${Math.min(i, 8)}">${label}${body}
       ${q.help ? `<span class="q__help">${esc(q.help)}</span>` : ''}
       <span class="q__slot"></span>
       <span class="q__err" role="alert">${ic('alert')}<span></span></span>
@@ -168,7 +175,7 @@
   }
 
   /* ---------------- rendering: step ---------------- */
-  function renderStep() {
+  function renderStep(dir = 'fwd') {
     const step = STEPS[state.step];
     STEPS.forEach((s) => s.questions.forEach(sanitize));
     let html = `<div class="step-head">
@@ -186,17 +193,21 @@
       }
       html += '<div class="qgrid">';
       let sepDone = false;
-      step.questions.forEach((q) => {
+      step.questions.forEach((q, i) => {
         if (!sepDone && q.showIf && q.showIf.usageType && visible(q)) {
           html += `<div class="section-sep">คำถามเฉพาะประเภท ${esc(type)}</div>`;
           sepDone = true;
         }
-        html += renderQuestion(q);
+        html += renderQuestion(q, i);
       });
       html += '</div>';
     }
 
     el.form.innerHTML = html;
+    // แอนิเมชันเปลี่ยนขั้น (ซ้าย/ขวา ตามทิศทาง)
+    el.form.classList.remove('anim-fwd', 'anim-back');
+    void el.form.offsetWidth;
+    el.form.classList.add(dir === 'back' ? 'anim-back' : 'anim-fwd');
     renderChrome();
   }
 
@@ -267,7 +278,7 @@
       <div class="review-group"><div><small style="opacity:.75">รหัสกลุ่มของโรงเรียน</small><div class="code">${codeOf(g)}</div></div><div class="desc">${esc(desc)}</div></div>`;
     STEPS.forEach((s, i) => {
       if (s.review) return;
-      const items = s.questions.filter(visible);
+      const items = s.questions.filter((q) => visible(q) && isInput(q));
       html += `<div class="review__block"><div class="review__head"><h3>${ic(s.icon)} ${esc(s.title)}</h3>
         <button type="button" data-go="${i}">${ic('edit')} แก้ไข</button></div><dl>${
         items.map((q) => {
@@ -277,7 +288,9 @@
       }</dl></div>`;
     });
     html += `<label class="confirm"><input type="checkbox" id="confirmChk" ${state.confirmed ? 'checked' : ''}>
-      <span>ข้าพเจ้าขอรับรองว่าข้อมูลข้างต้นถูกต้องตามความเป็นจริง และยินยอมให้มูลนิธิฯ ใช้ข้อมูลเพื่อการพัฒนา DLTV</span></label></div>`;
+      <span>ข้าพเจ้าขอรับรองว่าข้อมูลข้างต้นถูกต้องตามความเป็นจริง และยินยอมให้มูลนิธิฯ ใช้ข้อมูลเพื่อการพัฒนา DLTV</span></label>
+      <div class="doc-preview"><span>${ic('review')} หลังส่งแล้ว ท่านจะพิมพ์หรือบันทึก <b>เอกสารยืนยัน (PDF)</b> ให้${esc(state.answers.certifierPosition === OTHER ? 'ผู้รับรอง' : state.answers.certifierPosition || 'ผู้รับรอง')}ลงนามได้</span>
+        <button type="button" class="btn btn--ghost btn--sm" id="btnPreviewDoc">${ic('review')} ดูตัวอย่างเอกสาร</button></div></div>`;
     return html;
   }
 
@@ -308,7 +321,7 @@
 
   function showError(q, msg) {
     const box = $(`.q[data-q="${q.id}"]`, el.form);
-    if (!box) return;
+    if (!box || !isInput(q)) return;
     box.classList.toggle('has-error', !!msg);
     $('.q__err span', box).textContent = msg || '';
     if (q.type === 'likert') {
@@ -385,6 +398,10 @@
     });
     refreshVisibility();
     if (q && q.role) renderGroup();
+    if (CFG.AUTO_ADVANCE && q && e.type === 'change' && t.type === 'radio' && t.checked && t.value !== OTHER) {
+      if (name.includes('.')) scheduleNextRow(t, q);
+      else if (['cards', 'radio'].includes(q.type)) scheduleAdvance(q);
+    }
     if (!state.startedAt) state.startedAt = new Date().toISOString();
     saveDraft();
   }
@@ -409,11 +426,50 @@
   }
 
   function goTo(i) {
-    state.step = Math.max(0, Math.min(STEPS.length - 1, i));
+    clearTimeout(advTimer);
+    const target = Math.max(0, Math.min(STEPS.length - 1, i));
+    const dir = target < state.step ? 'back' : 'fwd';
+    state.step = target;
     state.maxStep = Math.max(state.maxStep, state.step);
-    renderStep();
+    renderStep(dir);
     saveDraft();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' });
+  }
+
+  /* ---------------- auto-advance & focus ---------------- */
+  let advTimer;
+  function focusBox(box) {
+    if (!box) return;
+    box.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
+    box.classList.remove('is-focus');
+    void box.offsetWidth;
+    box.classList.add('is-focus');
+    setTimeout(() => box.classList.remove('is-focus'), 1500);
+  }
+  // หลังเลือกคำตอบ: ไปข้อที่ยังไม่ได้ตอบถัดไป หรือถ้าครบทั้งขั้นแล้วไปขั้นถัดไป
+  function scheduleAdvance(q, delay = 380) {
+    clearTimeout(advTimer);
+    advTimer = setTimeout(() => {
+      const step = STEPS[state.step];
+      if (step.review) return;
+      const qs = step.questions.filter((x) => visible(x) && isInput(x));
+      const idx = qs.indexOf(q);
+      if (idx < 0) return;
+      const nextQ = qs.slice(idx + 1).find((x) => x.required && validateQ(x));
+      if (nextQ) { focusBox($(`.q[data-q="${nextQ.id}"]`, el.form)); return; }
+      if (qs.some((x) => validateQ(x))) return;
+      el.next.classList.add('is-pulse');
+      advTimer = setTimeout(() => { el.next.classList.remove('is-pulse'); next(); }, 420);
+    }, delay);
+  }
+  function scheduleNextRow(input, q) {
+    const box = input.closest('.q');
+    const rows = $$('.likert__row', box);
+    const cur = input.closest('.likert__row');
+    const nextRow = rows.slice(rows.indexOf(cur) + 1).find((r) => !r.classList.contains('is-answered'));
+    clearTimeout(advTimer);
+    if (nextRow) advTimer = setTimeout(() => focusBox(nextRow), 300);
+    else if (rows.every((r) => r.classList.contains('is-answered'))) scheduleAdvance(q, 300);
   }
 
   function next() {
@@ -447,7 +503,7 @@
       fields.push({ key: k, value });
     };
     const raw = {};
-    STEPS.forEach((s) => s.questions.filter(visible).forEach((q) => {
+    STEPS.forEach((s) => s.questions.filter((q) => visible(q) && isInput(q)).forEach((q) => {
       raw[q.id] = a[q.id] ?? null;
       if (q.other && a[q.id + OTHER]) raw[q.id + OTHER] = a[q.id + OTHER];
       if (q.type === 'likert') {
@@ -525,8 +581,68 @@
     }
   }
 
+  /* ---------------- เอกสารยืนยัน (พิมพ์ / บันทึกเป็น PDF) ---------------- */
+  function buildDoc(ref, { draft = false, submittedAt = new Date() } = {}) {
+    const a = state.answers;
+    const g = getGroup();
+    const pos = (id) => (a[id] === OTHER ? a[id + OTHER] || '' : a[id] || '');
+    const dline = (v) => (v ? esc(v) : '........................................................');
+    const date = new Date(submittedAt).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' });
+    const groupDesc = isComplete(g)
+      ? `${G.usageTypes[g.type].label} · ${G.teacherClass[g.tc]} · ${G.teacherMajor[g.tm]} · ${G.locations[g.loc]}` : '-';
+
+    const sections = STEPS.filter((s) => !s.review).map((s, i) => {
+      const rows = s.questions.filter((q) => visible(q) && isInput(q)).map((q) => {
+        const v = formatAnswer(q);
+        return `<tr><th>${esc(q.label)}</th><td>${v ? esc(v).replace(/\n/g, '<br>') : '<span class="pdoc__empty">-</span>'}</td></tr>`;
+      }).join('');
+      return `<section class="pdoc__sec"><h2>ตอนที่ ${i + 1} ${esc(s.title)}</h2><table class="pdoc__ans">${rows}</table></section>`;
+    }).join('');
+
+    return `<div class="pdoc ${draft ? 'pdoc--draft' : ''}">
+      ${draft ? '<div class="pdoc__draft">ฉบับร่าง · ยังไม่ได้ส่งแบบสำรวจ</div>' : ''}
+      <header class="pdoc__head">
+        <img src="assets/img/logo-foundation.png" alt="">
+        <div><h1>แบบยืนยันข้อมูลการสำรวจโรงเรียนที่ใช้ DLTV</h1>
+          <p>ปีการศึกษา ${esc(CFG.YEAR)}</p><p>${esc(CFG.SUBTITLE)}</p></div>
+        <img src="assets/img/logo-dltv.png" alt="">
+      </header>
+      <table class="pdoc__meta">
+        <tr><th>เลขอ้างอิง</th><td><b>${esc(ref)}</b></td><th>วันที่</th><td>${esc(date)}</td></tr>
+        <tr><th>โรงเรียน</th><td colspan="3">${esc(a.schoolName || '-')} (รหัส ${esc(a.schoolCode || '-')}) · ${esc(a.area || '')} · จ.${esc(a.province || '')}</td></tr>
+        <tr><th>รหัสกลุ่ม</th><td colspan="3"><b class="pdoc__code">${esc(codeOf(g))}</b> ${esc(groupDesc)}</td></tr>
+      </table>
+      ${sections}
+      <section class="pdoc__sign">
+        <p class="pdoc__cert">ข้าพเจ้าขอรับรองว่าข้อมูลข้างต้นถูกต้องตามความเป็นจริง และยินยอมให้มูลนิธิการศึกษาทางไกลผ่านดาวเทียม ในพระบรมราชูปถัมภ์ ใช้ข้อมูลเพื่อการพัฒนา DLTV</p>
+        <div class="pdoc__signs">
+          <div><p class="pdoc__role">ผู้ให้ข้อมูล</p><p class="pdoc__line">ลงชื่อ ......................................................</p>
+            <p>( ${dline(a.respondentName)} )</p><p>ตำแหน่ง ${dline(pos('respondentRole'))}</p><p>วันที่ ........ / ........ / ............</p></div>
+          <div><p class="pdoc__role">ผู้รับรองข้อมูล</p><p class="pdoc__line">ลงชื่อ ......................................................</p>
+            <p>( ${dline(a.certifierName)} )</p><p>ตำแหน่ง ${dline(pos('certifierPosition'))}</p><p>${esc(a.schoolName || '')}</p><p>วันที่ ........ / ........ / ............</p></div>
+        </div>
+      </section>
+      <footer class="pdoc__foot">เอกสารนี้สร้างจากระบบแบบสำรวจโรงเรียนที่ใช้ DLTV · เลขอ้างอิง ${esc(ref)}</footer>
+    </div>`;
+  }
+
+  function printDoc(html, ref) {
+    let host = $('#printDoc');
+    if (!host) { host = document.createElement('div'); host.id = 'printDoc'; document.body.appendChild(host); }
+    host.innerHTML = html;
+    const oldTitle = document.title;
+    document.title = `เอกสารยืนยัน DLTV ${ref || ''}`.trim();
+    const restore = () => { document.title = oldTitle; window.removeEventListener('afterprint', restore); };
+    window.addEventListener('afterprint', restore);
+    const imgs = $$('img', host);
+    Promise.all(imgs.map((im) => (im.complete ? 1 : new Promise((r) => { im.onload = im.onerror = r; }))))
+      .then(() => setTimeout(() => window.print(), 120));
+  }
+
   function showDone(res, payload) {
     const g = getGroup();
+    const docHtml = buildDoc(res.id, { submittedAt: payload.meta.submittedAt });
+    try { localStorage.setItem(LAST_DOC_KEY, JSON.stringify({ html: docHtml, ref: res.id, school: payload.schoolName })); } catch { /* ignore */ }
     el.done.innerHTML = `<div class="done__icon">${ic('check')}</div>
       <h2>ส่งแบบสำรวจเรียบร้อยแล้ว</h2>
       <p class="muted">ขอขอบคุณ${esc(payload.schoolName)}ที่สละเวลาให้ข้อมูล<br>ข้อมูลของท่านมีคุณค่าต่อการพัฒนา DLTV</p>
@@ -534,20 +650,28 @@
       <div class="group-pill">กลุ่ม <b>${esc(payload.groupCode)}</b> · ${esc(G.usageTypes[g.type].short)} · ${esc(G.locations[g.loc])}</div>
       ${res.updated ? `<div class="notice notice--info" style="justify-content:center">${ic('refresh')}<span>ระบบได้แทนที่ข้อมูลที่โรงเรียนเคยส่งไว้ก่อนหน้าแล้ว</span></div><br>` : ''}
       ${res.demo ? `<div class="demo-note">${ic('info')}<span><b>โหมดทดลอง:</b> ยังไม่ได้ตั้งค่า API_URL ใน config.js ข้อมูลจึงถูกเก็บไว้ในเบราว์เซอร์นี้เท่านั้น</span></div>` : ''}
+      <div class="doc-card">
+        <div class="doc-card__icon">${ic('review')}</div>
+        <div class="doc-card__text"><b>เอกสารยืนยันข้อมูล (PDF)</b><span>พิมพ์หรือบันทึกเป็น PDF ให้ผู้รับรอง (${esc(payload.raw.certifierName || 'ผู้อำนวยการโรงเรียน')}) ลงนาม เพื่อเป็นหลักฐานยืนยันอีกทาง</span></div>
+        <button class="btn btn--accent" id="btnPrint">${ic('save')} บันทึก PDF</button>
+      </div>
       <div class="done__actions">
-        <button class="btn btn--primary" id="btnAgain">${ic('refresh')} ทำแบบสำรวจของโรงเรียนอื่น</button>
-        <a class="btn btn--ghost" href="dashboard.html">${ic('chart')} ดูภาพรวม</a>
+        <button class="btn btn--ghost" id="btnAgain">${ic('refresh')} ทำแบบสำรวจของโรงเรียนอื่น</button>
       </div>`;
     state = freshState();
     showView('done');
     $('#btnAgain').addEventListener('click', () => { state = freshState(); startSurvey(); });
+    $('#btnPrint').addEventListener('click', () => printDoc(docHtml, res.id));
   }
 
   /* ---------------- views ---------------- */
   function showView(v) {
-    el.landing.classList.toggle('hidden', v !== 'landing');
-    el.survey.classList.toggle('hidden', v !== 'survey');
-    el.done.classList.toggle('hidden', v !== 'done');
+    clearTimeout(advTimer);
+    [['landing', el.landing], ['survey', el.survey], ['done', el.done]].forEach(([k, node]) => {
+      node.classList.toggle('hidden', v !== k);
+      node.classList.remove('view-in');
+      if (v === k) { void node.offsetWidth; node.classList.add('view-in'); }
+    });
     if (v === 'landing') renderLanding();
     window.scrollTo({ top: 0 });
   }
@@ -568,6 +692,9 @@
     el.start.innerHTML = draft ? `ทำต่อจากที่ค้างไว้ ${ic('right')}` : `เริ่มทำแบบสำรวจ ${ic('right')}`;
     el.reset.classList.toggle('hidden', !draft);
     el.draftNote.classList.toggle('hidden', !draft);
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(LAST_DOC_KEY)); } catch { /* ignore */ }
+    $('#lastDoc').innerHTML = last ? `<button type="button" class="linkbtn" id="btnLastDoc">${ic('save')} พิมพ์เอกสารยืนยันที่ส่งล่าสุด (${esc(last.school || '')} · ${esc(last.ref)})</button>` : '';
     if (draft) el.draftNote.innerHTML = `${ic('save')} มีแบบร่างที่บันทึกไว้ (ถึงขั้นที่ ${state.maxStep + 1}: ${esc(STEPS[state.maxStep].title)})`;
   }
 
@@ -584,7 +711,7 @@
   function init() {
     document.title = CFG.TITLE;
     $('#footYear').textContent = new Date().getFullYear() + 543;
-    $('#navDashboard').innerHTML = `${ic('chart')} <span>ภาพรวมผลสำรวจ</span>`;
+    $('#navDashboard').innerHTML = `${ic('lock')} <span>สำหรับผู้ดูแล</span>`;
 
     el.form.addEventListener('change', onChange);
     el.form.addEventListener('input', (e) => { if (!['radio', 'checkbox'].includes(e.target.type)) onChange(e); });
@@ -596,6 +723,11 @@
       if (e.target.name === 'schoolCode') checkDuplicate(String(e.target.value).trim());
     });
     document.addEventListener('click', (e) => {
+      if (e.target.closest('#btnPreviewDoc')) { printDoc(buildDoc('ฉบับร่าง', { draft: true }), 'ฉบับร่าง'); return; }
+      if (e.target.closest('#btnLastDoc')) {
+        try { const d = JSON.parse(localStorage.getItem(LAST_DOC_KEY)); if (d) printDoc(d.html, d.ref); } catch { /* ignore */ }
+        return;
+      }
       const go = e.target.closest('[data-go]');
       if (go && !go.disabled) goTo(Number(go.dataset.go));
     });

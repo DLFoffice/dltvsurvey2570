@@ -11,7 +11,8 @@ window.APP_CONFIG = {
   TITLE: 'แบบสำรวจโรงเรียนที่ใช้ DLTV',
   SUBTITLE: 'มูลนิธิการศึกษาทางไกลผ่านดาวเทียม ในพระบรมราชูปถัมภ์',
   YEAR: '2569',
-  VERSION: '1.0.0'
+  VERSION: '1.1.0',
+  AUTO_ADVANCE: true // เลือกคำตอบแล้วเลื่อนไปข้อถัดไป / ขั้นถัดไปอัตโนมัติ
 };
 
 /* ---------------------------------------------------------------------
@@ -51,7 +52,7 @@ const MAJORS = ['ปฐมวัย','ภาษาไทย','คณิตศา
 
 /* ---------------------------------------------------------------------
  * ข้อคำถาม
- *  type: text | number | tel | email | textarea | select | radio | checkbox | cards | likert
+ *  type: text | number | tel | email | textarea | select | radio | checkbox | cards | likert | heading (หัวข้อย่อย)
  *  showIf: { questionId: ['ค่า1','ค่า2'] }  → แสดงเมื่อคำตอบตรงกับค่าใดค่าหนึ่ง (ทุกเงื่อนไขต้องเป็นจริง)
  *  stepShowIf: เงื่อนไขระดับขั้นตอน
  *  other: true → มีช่อง "อื่น ๆ (ระบุ)"
@@ -77,10 +78,15 @@ window.SURVEY_STEPS = [
       { id: 'students', type: 'number', label: 'จำนวนนักเรียนทั้งหมด (คน)', min: 0, required: true, third: true },
       { id: 'teachers', type: 'number', label: 'จำนวนครูทั้งหมด (คน)', min: 0, required: true, third: true, help: 'รวมครูอัตราจ้าง' },
       { id: 'classrooms', type: 'number', label: 'จำนวนห้องเรียน (ห้อง)', min: 0, required: true, third: true },
+      { id: 'h_respondent', type: 'heading', label: 'ข้อมูลผู้ตอบแบบสำรวจ' },
       { id: 'respondentName', type: 'text', label: 'ชื่อ–นามสกุลผู้ตอบ', required: true, half: true },
       { id: 'respondentRole', type: 'select', label: 'ตำแหน่ง', options: opt(['ผู้อำนวยการโรงเรียน','รองผู้อำนวยการ','ครูผู้รับผิดชอบ DLTV','ครู','ครูอัตราจ้าง','อื่น ๆ']), required: true, half: true },
       { id: 'phone', type: 'tel', label: 'เบอร์โทรศัพท์', placeholder: '08x-xxx-xxxx', required: true, pattern: '^0\\d{8,9}$', patternMsg: 'กรุณากรอกเบอร์โทร 9–10 หลัก ขึ้นต้นด้วย 0', inputmode: 'tel', half: true },
-      { id: 'email', type: 'email', label: 'อีเมล', placeholder: 'name@example.com', half: true }
+      { id: 'email', type: 'email', label: 'อีเมล', placeholder: 'name@example.com', half: true },
+      { id: 'h_certifier', type: 'heading', label: 'ผู้รับรองข้อมูล', help: 'ผู้อำนวยการโรงเรียน หรือผู้ปฏิบัติหน้าที่แทน ชื่อจะปรากฏในเอกสารยืนยัน (PDF) สำหรับลงนาม' },
+      { id: 'certifierName', type: 'text', label: 'ชื่อ–นามสกุลผู้รับรอง', placeholder: 'เช่น นายสมศักดิ์ รักเรียน', required: true },
+      { id: 'certifierPosition', type: 'radio', label: 'ตำแหน่งผู้รับรอง', required: true, other: true,
+        options: opt(['ผู้อำนวยการโรงเรียน','รักษาการในตำแหน่งผู้อำนวยการโรงเรียน','รองผู้อำนวยการโรงเรียน ปฏิบัติหน้าที่แทน','ครู ปฏิบัติหน้าที่ผู้อำนวยการโรงเรียน']) }
     ]
   },
   {
