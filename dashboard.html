@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ภาพรวมผลสำรวจ | แบบสำรวจโรงเรียนที่ใช้ DLTV</title>
+  <meta name="theme-color" content="#1f2b6e" />
+  <link rel="icon" type="image/png" href="assets/img/logo-dltv.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/dashboard.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="./" aria-label="หน้าแรก">
+        <img src="assets/img/logo-foundation.png" alt="ตรามูลนิธิการศึกษาทางไกลผ่านดาวเทียม" class="brand__logo brand__logo--seal" />
+        <span class="brand__divider"></span>
+        <img src="assets/img/logo-dltv.png" alt="DLTV" class="brand__logo brand__logo--dltv" />
+        <span class="brand__text">
+          <strong>ภาพรวมผลสำรวจ DLTV</strong>
+          <small>มูลนิธิการศึกษาทางไกลผ่านดาวเทียม ในพระบรมราชูปถัมภ์</small>
+        </span>
+      </a>
+      <nav class="topbar__nav">
+        <a href="./" class="navlink" id="navSurvey"></a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="dash-head">
+      <div>
+        <h1>ภาพรวมผลการสำรวจ</h1>
+        <p class="muted" id="updated">กำลังโหลดข้อมูล...</p>
+      </div>
+      <div class="dash-tools">
+        <div class="seg-tabs" id="typeTabs" role="tablist"></div>
+        <button class="btn btn--ghost" id="btnRefresh"></button>
+      </div>
+    </div>
+
+    <div id="demoBanner" class="notice notice--warn hidden" style="margin-bottom:20px"></div>
+
+    <form id="keyForm" class="keybox hidden">
+      <div class="keybox__icon"></div>
+      <h2>กรุณาใส่รหัสเข้าดูข้อมูล</h2>
+      <p class="muted">แดชบอร์ดนี้ถูกป้องกันด้วยรหัส (DASHBOARD_KEY ที่ตั้งไว้ใน Apps Script)</p>
+      <input class="input" type="password" id="keyInput" placeholder="รหัสเข้าดู" autocomplete="current-password" />
+      <button class="btn btn--primary" type="submit">เข้าดูข้อมูล</button>
+    </form>
+
+    <div id="dash" class="hidden">
+      <section class="kpis" id="kpis"></section>
+
+      <section class="grid-2">
+        <div class="box"><h3>ประเภทการใช้ DLTV</h3><div id="chartType"></div></div>
+        <div class="box"><h3>ลักษณะครู</h3><div id="chartTeacher"></div></div>
+      </section>
+
+      <section class="box">
+        <div class="box__head">
+          <h3>ตาราง 84 กลุ่มย่อย</h3>
+          <span class="muted small">แถว = ประเภท × ลักษณะครู · คอลัมน์ = ลักษณะที่ตั้ง</span>
+        </div>
+        <div class="heat-wrap"><table class="heat" id="heat"></table></div>
+      </section>
+
+      <section class="grid-2">
+        <div class="box"><h3>ลักษณะที่ตั้งของโรงเรียน</h3><div id="chartLocation"></div></div>
+        <div class="box"><h3>ความพึงพอใจเฉลี่ย (เต็ม 5)</h3><div id="chartSat"></div></div>
+      </section>
+
+      <section class="grid-2">
+        <div class="box"><h3>ปัญหาที่พบบ่อย</h3><div id="chartProblems"></div></div>
+        <div class="box"><h3>จังหวัดที่ตอบมากที่สุด</h3><div id="chartProvince"></div></div>
+      </section>
+
+      <section class="box">
+        <h3>ส่งล่าสุด</h3>
+        <div class="table-wrap"><table class="tbl" id="recent"></table></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>© <span id="footYear"></span> มูลนิธิการศึกษาทางไกลผ่านดาวเทียม ในพระบรมราชูปถัมภ์ · DLTV</p>
+  </footer>
+
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/dashboard.js"></script>
+</body>
+</html>

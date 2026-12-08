@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>แบบสำรวจโรงเรียนที่ใช้ DLTV</title>
+  <meta name="description" content="แบบสำรวจโรงเรียนที่ใช้ DLTV มูลนิธิการศึกษาทางไกลผ่านดาวเทียม ในพระบรมราชูปถัมภ์" />
+  <meta name="theme-color" content="#1f2b6e" />
+  <link rel="icon" type="image/png" href="assets/img/logo-dltv.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="./" aria-label="หน้าแรก">
+        <img src="assets/img/logo-foundation.png" alt="ตรามูลนิธิการศึกษาทางไกลผ่านดาวเทียม" class="brand__logo brand__logo--seal" />
+        <span class="brand__divider"></span>
+        <img src="assets/img/logo-dltv.png" alt="DLTV Distance Learning Television" class="brand__logo brand__logo--dltv" />
+        <span class="brand__text">
+          <strong>แบบสำรวจโรงเรียนที่ใช้ DLTV</strong>
+          <small>มูลนิธิการศึกษาทางไกลผ่านดาวเทียม ในพระบรมราชูปถัมภ์</small>
+        </span>
+      </a>
+      <nav class="topbar__nav">
+        <a href="dashboard.html" class="navlink" id="navDashboard"></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app">
+    <!-- ===== หน้าแรก ===== -->
+    <section class="landing" id="landing">
+      <div class="hero">
+        <div class="hero__text">
+          <span class="eyebrow" id="heroEyebrow"></span>
+          <h1>สำรวจการใช้ <span class="hl">DLTV</span><br />ในโรงเรียนของคุณ</h1>
+          <p class="lead">ข้อมูลจากแบบสำรวจนี้จะช่วยให้มูลนิธิฯ เข้าใจบริบทของแต่ละโรงเรียน และพัฒนาการสนับสนุนให้ตรงกับความต้องการของครูและนักเรียนปลายทาง</p>
+          <div class="hero__meta">
+            <span id="metaTime"></span>
+            <span id="metaSteps"></span>
+            <span id="metaSave"></span>
+          </div>
+          <div class="hero__actions">
+            <button class="btn btn--primary btn--lg" id="btnStart"></button>
+            <button class="btn btn--ghost btn--lg hidden" id="btnReset">เริ่มใหม่</button>
+          </div>
+          <p class="draft-note hidden" id="draftNote"></p>
+        </div>
+        <div class="hero__art" aria-hidden="true">
+          <div class="art-card art-card--1"><b>A</b><span>ใช้ DLTV 100%</span></div>
+          <div class="art-card art-card--2"><b>B</b><span>ใช้บางส่วน</span></div>
+          <div class="art-card art-card--3"><b>C</b><span>ใช้เป็นสื่อการเรียนรู้</span></div>
+          <img src="assets/img/logo-dltv.png" alt="" class="art-logo" />
+        </div>
+      </div>
+
+      <div class="how">
+        <h2>ระบบจัดกลุ่มโรงเรียนให้อัตโนมัติ</h2>
+        <p class="muted">จากคำตอบของคุณ ระบบจะจัดโรงเรียนเข้า 1 ใน <b>84 กลุ่มย่อย</b> ตามผังความคิด แล้วแสดงคำถามที่ตรงกับกลุ่มของโรงเรียน</p>
+        <div class="code-explain">
+          <div class="code-big"><span class="seg seg--type">A</span><span class="dash">-</span><span class="seg seg--tc">1</span>.<span class="seg seg--tm">2</span>.<span class="seg seg--loc">3</span></div>
+          <div class="code-legend">
+            <div><i class="dot dot--type"></i><b>ประเภทการใช้ DLTV</b><span>A · B · C</span></div>
+            <div><i class="dot dot--tc"></i><b>ครูครบชั้น / ไม่ครบชั้น</b><span>1 · 2</span></div>
+            <div><i class="dot dot--tm"></i><b>ครูครบ / ไม่ครบวิชาเอก</b><span>1 · 2</span></div>
+            <div><i class="dot dot--loc"></i><b>ลักษณะที่ตั้งโรงเรียน</b><span>1 – 7</span></div>
+          </div>
+        </div>
+        <p class="code-example">ตัวอย่าง <b>A-1.2.3</b> = ใช้ DLTV 100% → ครูครบชั้น → ไม่ครบทุกวิชาเอก → เกาะ หรือ stand alone พื้นที่ราบ</p>
+      </div>
+    </section>
+
+    <!-- ===== แบบสำรวจ ===== -->
+    <section class="survey hidden" id="survey">
+      <aside class="sidebar">
+        <ol class="stepper" id="stepper"></ol>
+        <div class="group-card" id="groupCard"></div>
+      </aside>
+
+      <div class="panel">
+        <div class="progress-mobile">
+          <div class="progress-mobile__row">
+            <span id="mStepLabel"></span>
+            <span class="pill-code" id="mGroupCode"></span>
+          </div>
+          <div class="progress"><div class="progress__bar" id="progressBar"></div></div>
+        </div>
+
+        <form id="stepForm" novalidate autocomplete="on"></form>
+
+        <div class="actions">
+          <button type="button" class="btn btn--ghost" id="btnBack"></button>
+          <span class="autosave" id="autosave"></span>
+          <button type="button" class="btn btn--primary" id="btnNext"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== ส่งสำเร็จ ===== -->
+    <section class="done hidden" id="done"></section>
+  </main>
+
+  <footer class="footer">
+    <p>© <span id="footYear"></span> มูลนิธิการศึกษาทางไกลผ่านดาวเทียม ในพระบรมราชูปถัมภ์ · DLTV</p>
+    <p class="muted small">ข้อมูลส่วนบุคคลจะใช้เพื่อการติดต่อประสานงานและการพัฒนา DLTV เท่านั้น</p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
