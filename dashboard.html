@@ -61,6 +61,7 @@
         <p class="muted" id="updated">กำลังโหลดข้อมูล...</p>
       </div>
       <div class="dash-tools">
+        <label class="search"><span id="searchIcon"></span><input type="search" id="searchInput" placeholder="ค้นหาโรงเรียน / อำเภอ / จังหวัด" autocomplete="off" /></label>
         <div class="seg-tabs" id="typeTabs" role="tablist"></div>
         <button class="btn btn--ghost" id="btnRefresh"></button>
         <button class="btn btn--ghost" id="btnLogout"></button>
@@ -80,7 +81,7 @@
       <section class="box">
         <div class="box__head">
           <h3>ตาราง 84 กลุ่มย่อย</h3>
-          <span class="muted small">แถว = ประเภท × ลักษณะครู · คอลัมน์ = ลักษณะที่ตั้ง</span>
+          <span class="muted small">แถว = ประเภท × ลักษณะครู · คอลัมน์ = ลักษณะที่ตั้ง · <b>กดช่องเพื่อดูรายชื่อโรงเรียน</b></span>
         </div>
         <div class="heat-wrap"><table class="heat" id="heat"></table></div>
       </section>
@@ -116,7 +117,20 @@
   </footer>
 
   <script src="assets/js/icons.js"></script>
+  <div class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer__backdrop" data-close></div>
+    <aside class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <header class="drawer__head">
+        <button type="button" class="drawer__btn hidden" id="drawerBack" aria-label="กลับ"></button>
+        <div class="drawer__title" id="drawerTitle"></div>
+        <button type="button" class="drawer__btn" data-close aria-label="ปิด"></button>
+      </header>
+      <div class="drawer__body" id="drawerBody"></div>
+    </aside>
+  </div>
+
   <script src="assets/js/config.js"></script>
+  <script src="assets/js/classify.js"></script>
   <script src="assets/js/dashboard.js"></script>
 </body>
 </html>
