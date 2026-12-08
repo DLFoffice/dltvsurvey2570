@@ -58,15 +58,32 @@
   const cond = (c) => !c || Object.entries(c).every(([k, v]) => matches(k, v));
   const visible = (q) => cond(q.showIf);
 
+  /* ระบบคำนวณกลุ่มเองจากข้อเท็จจริง (classify.js) — โรงเรียนไม่ได้เลือกเอง */
+  const CLS = window.DLTV_CLASSIFY;
+  const SHOW_GROUP = !!CFG.SHOW_GROUP_TO_RESPONDENT;
+  let cls = null;
+  function recompute() {
+    const a = state.answers;
+    cls = CLS.classify(a);
+    const lv = a.levels || [];
+    const typeReady = lv.length > 0 && lv.every((l) => a.grades && a.grades[l] && a.grades[l].dltv);
+    const teacherTotal = Object.values(a.majors || {}).reduce((n, x) => n + (Number(x) || 0), 0);
+    a._type = typeReady ? cls.type : null;
+    a._tc = typeReady && teacherTotal > 0 ? cls.tc : null;
+    a._tm = teacherTotal > 0 ? cls.tm : null;
+    a._loc = a.terrain && a.borderDist ? cls.loc : null;
+    return cls;
+  }
   function getGroup() {
     const a = state.answers;
-    return { type: a.usageType || null, tc: a.teacherClass || null, tm: a.teacherMajor || null, loc: a.location || null };
+    return { type: a._type || null, tc: a._tc || null, tm: a._tm || null, loc: a._loc || null };
   }
   function codeOf(g = getGroup(), html = false) {
     const p = (v) => (v ? esc(v) : html ? '<span class="q">?</span>' : '?');
     return `${p(g.type)}-${p(g.tc)}.${p(g.tm)}.${p(g.loc)}`;
   }
   const isComplete = (g = getGroup()) => g.type && g.tc && g.tm && g.loc;
+  const typeLabel = (t) => (G.usageTypes[t] || G.otherTypes[t] || { label: t || '-', short: t || '-' });
 
   function getOptions(q) {
     if (q.options) return q.options;
@@ -78,13 +95,36 @@
     }
     return [];
   }
-  const dependents = (qid) => ALL_Q.filter((q) => q.optionsFrom === qid || q.excludeAnswer === qid);
+  const dependents = (qid) => ALL_Q.filter((q) => q.optionsFrom === qid || q.excludeAnswer === qid || q.rowsFrom === qid);
+  const sumObj = (o) => Object.values(o || {}).reduce((n, x) => n + (Number(x) || 0), 0);
 
   function sanitize(q) {
+    if (q.type === 'gradeMatrix') {
+      const rows = state.answers[q.rowsFrom] || [];
+      const cur = state.answers[q.id] || {};
+      const defaults = Object.fromEntries(q.cols.filter((c) => c.default != null).map((c) => [c.id, c.default]));
+      const out = {};
+      rows.forEach((r) => { out[r] = { ...defaults, ...(cur[r] || {}) }; });
+      state.answers[q.id] = out;
+      return;
+    }
     if (q.type !== 'checkbox' || q.options) return;
     const allowed = getOptions(q).map((o) => o.value);
     const cur = state.answers[q.id];
     if (Array.isArray(cur)) state.answers[q.id] = cur.filter((v) => allowed.includes(v));
+  }
+
+  function gmSummary(q) {
+    const d = state.answers[q.id] || {};
+    const rows = state.answers[q.rowsFrom] || [];
+    const st = rows.reduce((n, r) => n + (Number((d[r] || {}).students) || 0), 0);
+    const rm = rows.reduce((n, r) => n + Math.max(1, Number((d[r] || {}).rooms) || 1), 0);
+    return `รวม ${rows.length} ชั้น · นักเรียน ${st} คน · ${rm} ห้องเรียน`;
+  }
+  function updateSums(q) {
+    const box = $(`[data-sum="${q.id}"]`, el.form);
+    if (!box) return;
+    box.textContent = q.type === 'gradeMatrix' ? gmSummary(q) : `${sumObj(state.answers[q.id])} คน`;
   }
 
   /* ---------------- rendering: questions ---------------- */
@@ -96,7 +136,7 @@
     const v = state.answers[q.id];
     const cls = ['q', q.half && 'q--half', q.third && 'q--third', !visible(q) && 'hidden'].filter(Boolean).join(' ');
     const req = q.required ? '<span class="req" aria-hidden="true">*</span>' : '';
-    const isGroup = ['radio', 'checkbox', 'cards', 'likert'].includes(q.type);
+    const isGroup = ['radio', 'checkbox', 'cards', 'likert', 'gradeMatrix', 'numberGrid'].includes(q.type);
     const label = isGroup
       ? `<span class="q__label" id="l_${q.id}">${esc(q.label)}${req}</span>`
       : `<label class="q__label" for="f_${q.id}">${esc(q.label)}${req}</label>`;
@@ -150,6 +190,44 @@
         }</div>`;
         break;
       }
+      case 'gradeMatrix': {
+        const rows = state.answers[q.rowsFrom] || [];
+        if (!rows.length) {
+          body = `<div class="notice notice--info">${ic('info')}<span>กรุณาเลือก “${esc(Q_BY_ID[q.rowsFrom].label)}” ในขั้นที่ 1 ก่อน</span></div>`;
+          break;
+        }
+        const data = v || {};
+        const cell = (r, c, val) => {
+          const name = `${q.id}::${r}::${c.id}`;
+          if (c.type === 'toggle') {
+            return `<label class="gm__cell gm__tog"><input type="checkbox" name="${esc(name)}" value="1" ${val === true ? 'checked' : ''}><span class="switch" aria-hidden="true"></span><small>${esc(c.label)}</small></label>`;
+          }
+          if (c.type === 'select') {
+            return `<label class="gm__cell gm__cell--wide"><small>${esc(c.label)}</small><select class="select select--sm" name="${esc(name)}"><option value="">— เลือก —</option>${
+              c.options.map((o) => `<option value="${esc(o.value)}" ${o.value === val ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>`;
+          }
+          return `<label class="gm__cell"><small>${esc(c.label)}</small><input class="input input--sm" type="number" inputmode="numeric" min="${c.min ?? 0}" name="${esc(name)}" value="${esc(val ?? '')}"></label>`;
+        };
+        body = `<div class="gm" role="group" aria-labelledby="l_${q.id}">
+          <div class="gm__head"><span>ชั้น</span>${q.cols.map((c) => `<span>${esc(c.label)}</span>`).join('')}</div>
+          ${rows.map((r) => `<div class="gm__row" data-row="${esc(r)}"><b class="gm__grade">${esc(r)}</b>${q.cols.map((c) => cell(r, c, (data[r] || {})[c.id])).join('')}</div>`).join('')}
+          <div class="gm__tools"><span class="gm__sum" data-sum="${q.id}">${gmSummary(q)}</span>
+            ${rows.length > 1 ? `<button type="button" class="linkbtn" data-copy="${q.id}">${ic('refresh')} ใช้ค่าการใช้ DLTV ของ ${esc(rows[0])} กับทุกชั้น</button>` : ''}</div>
+        </div>`;
+        break;
+      }
+      case 'numberGrid': {
+        const data = v || {};
+        body = `<div class="ng" role="group" aria-labelledby="l_${q.id}">${q.rows.map((r) => {
+          const name = `${q.id}::${r.id}`;
+          return `<div class="ng__row"><span>${esc(r.label)}</span><div class="ng__ctl">
+            <button type="button" class="ng__btn" data-step="-1" data-name="${esc(name)}" aria-label="ลด">−</button>
+            <input class="input input--sm" type="number" inputmode="numeric" min="0" name="${esc(name)}" value="${esc(data[r.id] ?? '')}" placeholder="0" aria-label="${esc(r.label)}">
+            <button type="button" class="ng__btn" data-step="1" data-name="${esc(name)}" aria-label="เพิ่ม">+</button></div></div>`;
+        }).join('')}
+          <div class="ng__total"><span>${esc(q.totalLabel || 'รวม')}</span><b data-sum="${q.id}">${sumObj(data)} คน</b></div></div>`;
+        break;
+      }
       case 'likert': {
         const cur = v || {};
         body = `<div class="likert" role="group" aria-labelledby="l_${q.id}">
@@ -178,6 +256,7 @@
   function renderStep(dir = 'fwd') {
     const step = STEPS[state.step];
     STEPS.forEach((s) => s.questions.forEach(sanitize));
+    recompute();
     let html = `<div class="step-head">
       <div class="step-head__icon">${ic(step.icon)}</div>
       <div><small>ขั้นที่ ${state.step + 1} จาก ${STEPS.length}</small><h2>${esc(step.title)}</h2><p>${esc(step.subtitle || '')}</p></div>
@@ -186,20 +265,8 @@
     if (step.review) {
       html += renderReview();
     } else {
-      const type = state.answers.usageType;
-      const hasTypeQs = step.questions.some((q) => q.showIf && q.showIf.usageType);
-      if (hasTypeQs && type) {
-        html += `<div class="type-banner"><b>${esc(type)}</b><span>โรงเรียนของคุณอยู่ในประเภท <strong>${esc(G.usageTypes[type].label)}</strong> — ระบบแสดงคำถามที่เกี่ยวข้องให้โดยอัตโนมัติ</span></div>`;
-      }
       html += '<div class="qgrid">';
-      let sepDone = false;
-      step.questions.forEach((q, i) => {
-        if (!sepDone && q.showIf && q.showIf.usageType && visible(q)) {
-          html += `<div class="section-sep">คำถามเฉพาะประเภท ${esc(type)}</div>`;
-          sepDone = true;
-        }
-        html += renderQuestion(q, i);
-      });
+      step.questions.forEach((q, i) => { html += renderQuestion(q, i); });
       html += '</div>';
     }
 
@@ -235,13 +302,20 @@
   }
 
   function renderGroup() {
+    if (!SHOW_GROUP) {
+      el.groupCard.innerHTML = `<h4>${ic('sparkle')} จัดกลุ่มอัตโนมัติ</h4>
+        <p class="gc-note">โรงเรียนไม่ต้องเลือกกลุ่มเอง ระบบจะประมวลผลจากข้อมูลชั้นเรียน ครู และสภาพพื้นที่ที่กรอก</p>
+        <p class="gc-note"><b>กรุณาตอบตามข้อเท็จจริง</b> เพื่อให้มูลนิธิฯ สนับสนุนได้ตรงกับบริบทของโรงเรียน</p>`;
+      el.mCode.classList.add('hidden');
+      return;
+    }
     const g = getGroup();
     const row = (val, badge, text, placeholder) =>
       `<li class="${val ? 'set' : 'pending'}"><i>${val ? esc(badge) : '·'}</i><span>${val ? esc(text) : placeholder}</span></li>`;
     el.groupCard.innerHTML = `<h4>รหัสกลุ่มของโรงเรียน</h4>
       <div class="gc-code">${codeOf(g, true)}</div>
       <ul>
-        ${row(g.type, g.type, g.type && G.usageTypes[g.type].label, 'ประเภทการใช้ DLTV')}
+        ${row(g.type, g.type, g.type && typeLabel(g.type).label, 'ประเภทการใช้ DLTV')}
         ${row(g.tc, g.tc, G.teacherClass[g.tc], 'ครูครบชั้น / ไม่ครบชั้น')}
         ${row(g.tm, `.${g.tm}`, G.teacherMajor[g.tm], 'ครูครบ / ไม่ครบวิชาเอก')}
         ${row(g.loc, `.${g.loc}`, G.locations[g.loc], 'ลักษณะที่ตั้ง')}
@@ -258,6 +332,15 @@
     if (q.role === 'usageType') return `${val} – ${o.label}`;
     return o.label;
   }
+  function gmRowText(q, d) {
+    return q.cols.map((c) => {
+      const val = d[c.id];
+      if (c.type === 'toggle') return val === true ? c.label : '';
+      if (isEmpty(val)) return '';
+      if (c.type === 'select') return `${c.label}: ${(c.options.find((o) => o.value === val) || {}).label || val}`;
+      return `${c.label} ${val}`;
+    }).filter(Boolean).join(' · ');
+  }
   function formatAnswer(q) {
     const v = state.answers[q.id];
     if (isEmpty(v) && q.type !== 'likert') return '';
@@ -265,17 +348,24 @@
       case 'checkbox': return v.map((x) => labelOf(q, x)).join(', ');
       case 'radio': case 'select': case 'cards': return labelOf(q, v);
       case 'likert': return q.rows.filter((r) => v && v[r.id]).map((r) => `${r.label}: ${v[r.id]} (${q.scale[v[r.id] - 1]})`).join('\n');
+      case 'gradeMatrix': return (state.answers[q.rowsFrom] || []).map((r) => `${r}: ${gmRowText(q, (v || {})[r] || {})}`).join('\n');
+      case 'numberGrid': {
+        const parts = q.rows.filter((r) => Number(v[r.id]) > 0).map((r) => `${r.label} ${Number(v[r.id])}`);
+        return `${parts.join(', ') || '-'} (รวม ${sumObj(v)} คน)`;
+      }
       default: return String(v).trim();
     }
   }
 
   function renderReview() {
+    recompute();
     const g = getGroup();
     const desc = isComplete(g)
-      ? `${G.usageTypes[g.type].label} → ${G.teacherClass[g.tc]} → ${G.teacherMajor[g.tm]} → ${G.locations[g.loc]}`
+      ? `${typeLabel(g.type).label} → ${G.teacherClass[g.tc]} → ${G.teacherMajor[g.tm]} → ${G.locations[g.loc]}`
       : 'ข้อมูลการจัดกลุ่มยังไม่ครบ';
-    let html = `<div class="review">
-      <div class="review-group"><div><small style="opacity:.75">รหัสกลุ่มของโรงเรียน</small><div class="code">${codeOf(g)}</div></div><div class="desc">${esc(desc)}</div></div>`;
+    let html = `<div class="review">${SHOW_GROUP
+      ? `<div class="review-group"><div><small style="opacity:.75">รหัสกลุ่มของโรงเรียน</small><div class="code">${codeOf(g)}</div></div><div class="desc">${esc(desc)}</div></div>`
+      : `<div class="notice notice--info">${ic('sparkle')}<span>ระบบจะจัดกลุ่มโรงเรียนจากข้อมูลข้างล่างโดยอัตโนมัติ กรุณาตรวจสอบให้ตรงกับข้อเท็จจริง โดยเฉพาะ <b>ข้อมูลรายชั้นเรียน</b> และ <b>จำนวนครูแยกวิชาเอก</b></span></div>`}`;
     STEPS.forEach((s, i) => {
       if (s.review) return;
       const items = s.questions.filter((q) => visible(q) && isInput(q));
@@ -297,6 +387,18 @@
   /* ---------------- validation ---------------- */
   function validateQ(q) {
     const v = state.answers[q.id];
+    if (q.type === 'gradeMatrix') {
+      const rows = state.answers[q.rowsFrom] || [];
+      if (!rows.length) return 'กรุณาเลือกระดับชั้นที่เปิดสอนในขั้นที่ 1 ก่อน';
+      const bad = gmBadRows(q);
+      return bad.length ? `กรุณากรอกข้อมูลให้ครบและถูกต้อง: ${bad.join(', ')}` : '';
+    }
+    if (q.type === 'numberGrid') {
+      const d = v || {};
+      if (q.rows.some((r) => !isEmpty(d[r.id]) && (!Number.isInteger(Number(d[r.id])) || Number(d[r.id]) < 0))) return 'กรุณากรอกจำนวนเต็มตั้งแต่ 0 ขึ้นไป';
+      if (q.required && sumObj(d) < (q.minTotal || 1)) return `กรุณากรอกจำนวนครูอย่างน้อย ${q.minTotal || 1} คน`;
+      return '';
+    }
     if (q.type === 'likert') {
       const missing = q.rows.filter((r) => !(v && v[r.id]));
       return q.required && missing.length ? `กรุณาให้คะแนนให้ครบทุกข้อ (เหลืออีก ${missing.length} ข้อ)` : '';
@@ -315,10 +417,21 @@
       const n = Number(s);
       if (!Number.isFinite(n) || !Number.isInteger(n)) return 'กรุณากรอกเป็นจำนวนเต็ม';
       if (q.min != null && n < q.min) return `ต้องไม่น้อยกว่า ${q.min}`;
+      if (q.max != null && n > q.max) return `ต้องไม่เกิน ${q.max}`;
     }
     return '';
   }
 
+  function gmBadRows(q) {
+    const d = state.answers[q.id] || {};
+    return (state.answers[q.rowsFrom] || []).filter((r) => q.cols.some((c) => {
+      if (!c.required) return false;
+      const val = (d[r] || {})[c.id];
+      if (isEmpty(val)) return true;
+      if (c.type === 'number') { const n = Number(val); return !Number.isInteger(n) || n < (c.min ?? 0); }
+      return false;
+    }));
+  }
   function showError(q, msg) {
     const box = $(`.q[data-q="${q.id}"]`, el.form);
     if (!box || !isInput(q)) return;
@@ -327,6 +440,10 @@
     if (q.type === 'likert') {
       const v = state.answers[q.id] || {};
       $$('.likert__row', box).forEach((r) => r.classList.toggle('is-missing', !!msg && !v[r.dataset.row]));
+    }
+    if (q.type === 'gradeMatrix') {
+      const bad = msg ? gmBadRows(q) : [];
+      $$('.gm__row', box).forEach((r) => r.classList.toggle('is-missing', bad.includes(r.dataset.row)));
     }
   }
 
@@ -356,7 +473,16 @@
     if (!name) return;
     let qid = name;
 
-    if (name.endsWith(OTHER)) {
+    if (name.includes('::')) {
+      const parts = name.split('::');
+      qid = parts[0];
+      const cur = { ...(state.answers[qid] || {}) };
+      if (parts.length === 3) cur[parts[1]] = { ...(cur[parts[1]] || {}), [parts[2]]: t.type === 'checkbox' ? t.checked : t.value };
+      else cur[parts[1]] = t.value;
+      state.answers[qid] = cur;
+      if (Q_BY_ID[qid]) updateSums(Q_BY_ID[qid]);
+      if (e.type === 'change') t.closest('.gm__row')?.classList.remove('is-missing');
+    } else if (name.endsWith(OTHER)) {
       qid = name.slice(0, -OTHER.length);
       state.answers[name] = t.value;
     } else if (name.includes('.')) {
@@ -366,6 +492,12 @@
       t.closest('.likert__row')?.classList.add('is-answered');
       t.closest('.likert__row')?.classList.remove('is-missing');
     } else if (t.type === 'checkbox') {
+      const ex = Q_BY_ID[name] && Q_BY_ID[name].exclusive;
+      if (ex && t.checked) { // ตัวเลือกเฉพาะ เช่น "ไม่มี" จะล้างตัวเลือกอื่น และกลับกัน
+        $$(`input[name="${CSS.escape(name)}"]`, el.form).forEach((x) => {
+          if (x !== t && (t.value === ex || x.value === ex)) x.checked = false;
+        });
+      }
       state.answers[name] = $$(`input[name="${CSS.escape(name)}"]:checked`, el.form).map((x) => x.value);
     } else {
       state.answers[name] = t.value;
@@ -396,6 +528,7 @@
       const box = $(`.q[data-q="${dq.id}"]`, el.form);
       if (box) box.outerHTML = renderQuestion(dq);
     });
+    recompute();
     refreshVisibility();
     if (q && q.role) renderGroup();
     if (CFG.AUTO_ADVANCE && q && e.type === 'change' && t.type === 'radio' && t.checked && t.value !== OTHER) {
@@ -492,7 +625,7 @@
 
   /* ---------------- submit ---------------- */
   function buildPayload() {
-    const g = getGroup();
+    const c = recompute();
     const a = state.answers;
     const fields = [];
     const used = new Set();
@@ -510,17 +643,26 @@
         q.rows.forEach((r) => add(`${q.label} – ${r.label}`, a[q.id]?.[r.id] ? Number(a[q.id][r.id]) : ''));
       } else if (q.type === 'number') {
         add(q.label, isEmpty(a[q.id]) ? '' : Number(a[q.id]));
+      } else if (q.type === 'gradeMatrix') {
+        (a[q.rowsFrom] || []).forEach((r) => add(`ชั้น ${r}`, gmRowText(q, (a[q.id] || {})[r] || {})));
+      } else if (q.type === 'numberGrid') {
+        q.rows.forEach((r) => add(`ครูวิชาเอก – ${r.label}`, Number((a[q.id] || {})[r.id]) || 0));
       } else {
         add(q.label, formatAnswer(q));
       }
     }));
+    add('รวมนักเรียน (คน)', c.totals.students);
+    add('รวมห้องเรียน (ห้อง)', c.totals.sections);
+    add('รวมครูผู้สอน (คน)', c.totals.teachers);
+    // ค่าการจัดกลุ่มจากหน้าเว็บ (Apps Script จะคำนวณซ้ำจาก raw และใช้ค่าที่คำนวณเองเป็นค่าจริง)
     return {
-      groupCode: codeOf(g),
-      usageType: g.type,
-      teacherClass: g.tc,
-      teacherMajor: g.tm,
-      teacherGroup: `${g.tc}.${g.tm}`,
-      location: g.loc,
+      groupCode: c.code,
+      usageType: c.type,
+      teacherClass: c.tc,
+      teacherMajor: c.tm,
+      teacherGroup: `${c.tc}.${c.tm}`,
+      location: c.loc,
+      classification: { reasons: c.reasons, flags: c.flags, missingMajors: c.missingMajors, totals: c.totals },
       schoolCode: String(a.schoolCode || '').trim(),
       schoolName: String(a.schoolName || '').trim(),
       province: a.province || '',
@@ -589,7 +731,7 @@
     const dline = (v) => (v ? esc(v) : '........................................................');
     const date = new Date(submittedAt).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' });
     const groupDesc = isComplete(g)
-      ? `${G.usageTypes[g.type].label} · ${G.teacherClass[g.tc]} · ${G.teacherMajor[g.tm]} · ${G.locations[g.loc]}` : '-';
+      ? `${typeLabel(g.type).label} · ${G.teacherClass[g.tc]} · ${G.teacherMajor[g.tm]} · ${G.locations[g.loc]}` : '-';
 
     const sections = STEPS.filter((s) => !s.review).map((s, i) => {
       const rows = s.questions.filter((q) => visible(q) && isInput(q)).map((q) => {
@@ -610,7 +752,7 @@
       <table class="pdoc__meta">
         <tr><th>เลขอ้างอิง</th><td><b>${esc(ref)}</b></td><th>วันที่</th><td>${esc(date)}</td></tr>
         <tr><th>โรงเรียน</th><td colspan="3">${esc(a.schoolName || '-')} (รหัส ${esc(a.schoolCode || '-')}) · ${esc(a.area || '')} · จ.${esc(a.province || '')}</td></tr>
-        <tr><th>รหัสกลุ่ม</th><td colspan="3"><b class="pdoc__code">${esc(codeOf(g))}</b> ${esc(groupDesc)}</td></tr>
+        ${SHOW_GROUP ? `<tr><th>รหัสกลุ่ม</th><td colspan="3"><b class="pdoc__code">${esc(codeOf(g))}</b> ${esc(groupDesc)}</td></tr>` : ''}
       </table>
       ${sections}
       <section class="pdoc__sign">
@@ -647,7 +789,7 @@
       <h2>ส่งแบบสำรวจเรียบร้อยแล้ว</h2>
       <p class="muted">ขอขอบคุณ${esc(payload.schoolName)}ที่สละเวลาให้ข้อมูล<br>ข้อมูลของท่านมีคุณค่าต่อการพัฒนา DLTV</p>
       <div class="ref"><small>เลขอ้างอิง</small><b>${esc(res.id)}</b></div><br>
-      <div class="group-pill">กลุ่ม <b>${esc(payload.groupCode)}</b> · ${esc(G.usageTypes[g.type].short)} · ${esc(G.locations[g.loc])}</div>
+      ${SHOW_GROUP ? `<div class="group-pill">กลุ่ม <b>${esc(payload.groupCode)}</b> · ${esc(typeLabel(payload.usageType).short)} · ${esc(G.locations[payload.location])}</div>` : ''}
       ${res.updated ? `<div class="notice notice--info" style="justify-content:center">${ic('refresh')}<span>ระบบได้แทนที่ข้อมูลที่โรงเรียนเคยส่งไว้ก่อนหน้าแล้ว</span></div><br>` : ''}
       ${res.demo ? `<div class="demo-note">${ic('info')}<span><b>โหมดทดลอง:</b> ยังไม่ได้ตั้งค่า API_URL ใน config.js ข้อมูลจึงถูกเก็บไว้ในเบราว์เซอร์นี้เท่านั้น</span></div>` : ''}
       <div class="doc-card">
@@ -723,6 +865,30 @@
       if (e.target.name === 'schoolCode') checkDuplicate(String(e.target.value).trim());
     });
     document.addEventListener('click', (e) => {
+      const stepBtn = e.target.closest('.ng__btn');
+      if (stepBtn) {
+        const inp = $(`input[name="${CSS.escape(stepBtn.dataset.name)}"]`, el.form);
+        if (inp) {
+          inp.value = Math.max(0, (Number(inp.value) || 0) + Number(stepBtn.dataset.step));
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        return;
+      }
+      const copyBtn = e.target.closest('[data-copy]');
+      if (copyBtn) {
+        const q = Q_BY_ID[copyBtn.dataset.copy];
+        const rows = state.answers[q.rowsFrom] || [];
+        const d = state.answers[q.id] || {};
+        const first = d[rows[0]] || {};
+        rows.slice(1).forEach((r) => { d[r] = { ...(d[r] || {}), dltv: first.dltv, materials: first.materials, combined: first.combined }; });
+        state.answers[q.id] = d;
+        const box = $(`.q[data-q="${q.id}"]`, el.form);
+        box.outerHTML = renderQuestion(q);
+        recompute(); saveDraft();
+        toast('คัดลอกค่าการใช้ DLTV ไปทุกชั้นแล้ว');
+        return;
+      }
       if (e.target.closest('#btnPreviewDoc')) { printDoc(buildDoc('ฉบับร่าง', { draft: true }), 'ฉบับร่าง'); return; }
       if (e.target.closest('#btnLastDoc')) {
         try { const d = JSON.parse(localStorage.getItem(LAST_DOC_KEY)); if (d) printDoc(d.html, d.ref); } catch { /* ignore */ }
